@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 /* eslint-disable react-hooks/exhaustive-deps */
+import dayjs from "dayjs";
 import React, {
   useEffect,
   useMemo,
@@ -403,8 +404,15 @@ const ScheduleView: React.FC = () => {
       if (!readyForScopedFetch) return;
       setLoadingMonth(true);
       try {
-        const start = startOfMonthInTimezone(date, organizationTimezone);
-        const end = endOfMonthInTimezone(date, organizationTimezone);
+        // El mes más 6 días a cada lado: la vista Semana filtra esta misma lista, y
+        // una semana que cruza de mes (p. ej. 30 nov – 6 dic) perdía los días del
+        // otro mes (Soylashista: el lunes 30 salía vacío con el mes de diciembre cargado).
+        const start = dayjs(startOfMonthInTimezone(date, organizationTimezone))
+          .subtract(6, "day")
+          .toISOString();
+        const end = dayjs(endOfMonthInTimezone(date, organizationTimezone))
+          .add(6, "day")
+          .toISOString();
         const response = await getAppointmentsByOrganizationId(
           organizationId as string,
           start,
