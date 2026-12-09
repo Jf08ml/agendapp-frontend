@@ -173,8 +173,13 @@ const AppointmentCard: React.FC<AppointmentCardProps> = ({
   const isShort = durationMin <= 30;
   const status = appointmentStatus(appointment.status);
   const StatusIcon = status.icon;
+  // «Confirmada» es el estado normal de toda cita agendada: no se muestra como
+  // insignia porque se confundía con «el cliente confirmó asistencia».
+  const showStatusBadge = appointment.status !== "confirmed";
+  const clientConfirmed = !!appointment.clientConfirmed && !isCancelled;
   const muted = "var(--ink-muted)";
   const smallBadge = { height: 20, padding: "0 7px", fontSize: 11 };
+  const iconSize = 16;
 
   return (
     <Paper
@@ -304,6 +309,14 @@ const AppointmentCard: React.FC<AppointmentCardProps> = ({
           >
             {isBirthday ? `🎉 ${appointment.client.name}` : appointment.client.name}
           </Text>
+          {/* En bloques cortos no hay pie: la confirmación del cliente va junto al nombre */}
+          {isShort && clientConfirmed && (
+            <Tooltip label="El cliente confirmó su asistencia" withArrow>
+              <Box className="ignore-modal" style={{ display: "inline-flex", flex: "none", color: "var(--mantine-color-teal-7)", pointerEvents: "auto" }}>
+                <IconUserCheck size={14} stroke={2.2} />
+              </Box>
+            </Tooltip>
+          )}
           {appointment.customFieldValues && Object.keys(appointment.customFieldValues).length > 0 && (
             <Tooltip
               withArrow
@@ -352,15 +365,17 @@ const AppointmentCard: React.FC<AppointmentCardProps> = ({
         {/* Pie: estado en palabra + ícono, insignias y avisos de WhatsApp */}
         {!isShort && (
           <Flex align="center" gap={4} wrap="wrap" style={{ marginTop: "auto", paddingTop: 2 }}>
-            <span className={`ag-badge ag-badge--${status.tone}`} style={smallBadge}>
-              <StatusIcon size={12} stroke={2} />
-              {status.label}
-            </span>
-            {appointment.clientConfirmed && !isCancelled && (
-              <Tooltip label="El cliente confirmó su asistencia" withArrow>
-                <span className="ag-badge ag-badge--success" style={smallBadge}>
-                  <IconUserCheck size={12} stroke={2} />
-                  Cliente
+            {showStatusBadge && (
+              <span className={`ag-badge ag-badge--${status.tone}`} style={smallBadge}>
+                <StatusIcon size={12} stroke={2} />
+                {status.label}
+              </span>
+            )}
+            {clientConfirmed && (
+              <Tooltip label="El cliente confirmó su asistencia desde el enlace de WhatsApp" withArrow multiline w={220}>
+                <span className="ag-badge ag-badge--success" style={{ ...smallBadge, fontWeight: 600 }}>
+                  <IconUserCheck size={13} stroke={2.2} />
+                  Cliente confirmó
                 </span>
               </Tooltip>
             )}
@@ -372,12 +387,12 @@ const AppointmentCard: React.FC<AppointmentCardProps> = ({
               </Tooltip>
             )}
 
-            <Flex gap={2} align="center" style={{ marginLeft: "auto" }}>
+            <Flex gap={6} align="center" style={{ marginLeft: "auto" }}>
               {/* Confirmación de WhatsApp (solo informativo) */}
               {appointment.waConfirmationStatus && (
                 <Tooltip label={waConfirmationTooltip} withArrow multiline w={220}>
                   <Box className="ignore-modal" style={{ display: "flex", pointerEvents: "auto" }}>
-                    <FaWhatsapp size={13} color={waConfirmationColor} />
+                    <FaWhatsapp size={iconSize} color={waConfirmationColor} />
                   </Box>
                 </Tooltip>
               )}
@@ -445,12 +460,12 @@ const AppointmentCard: React.FC<AppointmentCardProps> = ({
                 >
                   {appointment.reminderSent ? (
                     reminderDeliveryStatus === "failed" ? (
-                      <BiXCircle size={13} color={reminderDelivery?.color} />
+                      <BiXCircle size={iconSize} color={reminderDelivery?.color} />
                     ) : (
-                      <BiCheckCircle size={13} color={reminderDelivery?.color || "teal"} />
+                      <BiCheckCircle size={iconSize} color={reminderDelivery?.color || "teal"} />
                     )
                   ) : (
-                    <BiTimeFive size={13} color="var(--ink-subtle)" />
+                    <BiTimeFive size={iconSize} color="var(--ink-muted)" />
                   )}
                 </ActionIcon>
               </Tooltip>

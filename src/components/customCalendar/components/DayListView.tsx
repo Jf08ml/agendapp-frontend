@@ -2,7 +2,7 @@
 // cliente, servicio, profesional (punto de su color) y estado en palabra +
 // ícono. Tocar una fila abre la cita, como en las demás vistas.
 import { FC, useMemo } from "react";
-import { IconCalendarOff } from "@tabler/icons-react";
+import { IconCalendarOff, IconUserCheck } from "@tabler/icons-react";
 import { appointmentStatus } from "../appointmentStatus";
 import { Appointment } from "../../../services/appointmentService";
 import { formatInTimezone } from "../../../utils/timezoneUtils";
@@ -81,10 +81,19 @@ const DayListView: FC<DayListViewProps> = ({ appointments, onEditAppointment, ti
                 </span>
               )}
             </div>
-            <span className={`ag-badge ag-badge--${status.tone}`} style={{ flex: "none" }}>
-              <StatusIcon size={14} stroke={2} />
-              {status.label}
-            </span>
+            {/* «Confirmada» es el estado normal: no se muestra para no confundirlo
+                con la confirmación de asistencia del cliente */}
+            {apt.status !== "confirmed" ? (
+              <span className={`ag-badge ag-badge--${status.tone}`} style={{ flex: "none" }}>
+                <StatusIcon size={14} stroke={2} />
+                {status.label}
+              </span>
+            ) : apt.clientConfirmed ? (
+              <span className="ag-badge ag-badge--success" style={{ flex: "none", fontWeight: 600 }}>
+                <IconUserCheck size={14} stroke={2.2} />
+                Cliente confirmó
+              </span>
+            ) : null}
           </button>
         );
       })}
