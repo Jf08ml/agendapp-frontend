@@ -21,14 +21,17 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { Collapse } from "@mantine/core";
+import { useMediaQuery } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
+import axios from "axios";
 import { BiCheckCircle, BiError, BiRefresh, BiTime, BiTrash } from "react-icons/bi";
-import { IconEye, IconEyeOff, IconInfoCircle, IconPlus, IconSend } from "@tabler/icons-react";
+import { IconDeviceFloppy, IconEye, IconEyeOff, IconInfoCircle, IconPencil, IconPlus, IconSend } from "@tabler/icons-react";
 import {
   createMetaTemplate,
   deleteMetaTemplate,
   listMetaTemplates,
   syncMetaTemplates,
+  updateMetaTemplate,
 } from "../../../services/organizationService";
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
@@ -39,7 +42,20 @@ interface MetaTemplate {
   status: string;
   category: string;
   language: string;
-  components: { type: string; text?: string; format?: string }[];
+  components: {
+    type: string;
+    text?: string;
+    format?: string;
+    example?: { body_text?: string[][]; header_text?: string[] };
+  }[];
+}
+
+interface Props {
+  organizationId: string;
+  /** Plantillas de mensajes automáticos (nombre en Meta → dónde se editan). */
+  systemTemplates?: Record<string, { key?: string; where: string }>;
+  /** Abre el editor del mensaje automático correspondiente. */
+  onEditSystemTemplate?: (key: string) => void;
 }
 
 interface TemplateForm {
@@ -85,6 +101,9 @@ const STATUS_LABEL: Record<string, { color: string; label: string }> = {
   REJECTED: { color: "red", label: "Rechazada" },
   DISABLED: { color: "gray", label: "Desactivada" },
 };
+
+// Meta solo deja editar plantillas aprobadas, rechazadas o pausadas (no en revisión).
+const EDITABLE_STATUSES = new Set(["APPROVED", "REJECTED", "PAUSED"]);
 
 const STATUS_DOT: Record<string, string> = {
   APPROVED: "var(--mantine-color-green-6)",
@@ -158,9 +177,37 @@ function getComponent(tpl: MetaTemplate, type: string): string {
   return tpl.components?.find((c) => c.type === type)?.text ?? "";
 }
 
+/**
+ * Inverso de convertNamedToPositional para editar una plantilla ya creada: Meta
+ * la devuelve con {{1}}, {{2}}…; se pasa a variables con nombre ({{1}} del cuerpo
+ * = nombre del destinatario) y se recuperan los ejemplos que Meta tiene guardados,
+ * para que al reenviarla la conversión y los ejemplos funcionen igual que al crear.
+ */
+function positionalToNamed(
+  text: string,
+  examples: string[] | undefined,
+  nameFor: (n: number) => string
+): { text: string; customExamples: Record<string, string> } {
+  const customExamples: Record<string, string> = {};
+  const named = text.replace(/\{\{(\d+)\}\}/g, (_m, num: string) => {
+    const n = Number(num);
+    const name = nameFor(n);
+    if (!VARIABLE_EXAMPLES[name] && examples?.[n - 1]) customExamples[name] = examples[n - 1];
+    return `{{${name}}}`;
+  });
+  return { text: named, customExamples };
+}
+
+/** Mensaje del backend (ej. el error_user_msg de Meta) en vez del genérico de axios. */
+function errorMessage(err: unknown, fallback: string): string {
+  if (axios.isAxiosError(err)) return err.response?.data?.message || fallback;
+  return err instanceof Error ? err.message : fallback;
+}
+
 // ── Componente ───────────────────────────────────────────────────────────────
 
-export default function MetaTemplatesPanel({ organizationId }: { organizationId: string }) {
+export default function MetaTemplatesPanel({ organizationId, systemTemplates, onEditSystemTemplate }: Props) {
+  const isMobile = useMediaQuery("(max-width: 48em)");
   const [templates, setTemplates] = useState<MetaTemplate[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -175,8 +222,12 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
     ? templates.find((t) => t.name === selectedKey) ?? null
     : null;
   const isNew = selectedKey === "new";
+  // Plantilla de un mensaje automático: se edita en su mensaje, no aquí
+  const systemInfo = selectedTemplate ? systemTemplates?.[selectedTemplate.name] ?? null : null;
+  const canEdit = !!selectedTemplate && !systemInfo && EDITABLE_STATUSES.has(selectedTemplate.status);
+  const editable = isNew || canEdit;
 
-  // Conversión de variables en tiempo real (solo relevante al crear)
+  // Conversión de variables en tiempo real (al crear o editar)
   const { mapping: bodyMapping } = useMemo(
     () => convertNamedToPositional(form.bodyText),
     [form.bodyText]
@@ -203,7 +254,7 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
       const { templates } = await listMetaTemplates(organizationId);
       setTemplates((templates as MetaTemplate[]) || []);
     } catch (err: unknown) {
-      notifications.show({ color: "red", message: err instanceof Error ? err.message : "Error al cargar plantillas" });
+      notifications.show({ color: "red", message: errorMessage(err, "Error al cargar plantillas") });
     } finally {
       setLoading(false);
     }
@@ -217,7 +268,7 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
       setTemplates((await syncMetaTemplates(organizationId)) || []);
       notifications.show({ color: "teal", message: "Plantillas sincronizadas con Meta." });
     } catch (err: unknown) {
-      notifications.show({ color: "red", message: err instanceof Error ? err.message : "Error al sincronizar" });
+      notifications.show({ color: "red", message: errorMessage(err, "Error al sincronizar") });
     } finally {
       setSyncing(false);
     }
@@ -231,24 +282,31 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
 
   const handleSelectTemplate = (tpl: MetaTemplate) => {
     setSelectedKey(tpl.name);
+    const header = tpl.components?.find((c) => c.type === "HEADER");
+    const body = tpl.components?.find((c) => c.type === "BODY");
+    const namedHeader = positionalToNamed(header?.text ?? "", header?.example?.header_text, (n) => `encabezado_${n}`);
+    const namedBody = positionalToNamed(
+      body?.text ?? "",
+      body?.example?.body_text?.[0],
+      (n) => (n === 1 ? "nombre_cliente" : `variable_${n}`)
+    );
     setForm({
       name: tpl.name,
       category: tpl.category,
       language: tpl.language,
-      headerText: getComponent(tpl, "HEADER"),
-      bodyText: getComponent(tpl, "BODY"),
+      headerText: namedHeader.text,
+      bodyText: namedBody.text,
       footerText: getComponent(tpl, "FOOTER"),
-      customExamples: {},
+      customExamples: { ...namedHeader.customExamples, ...namedBody.customExamples },
     });
     setPreviewOpen(false);
   };
 
-  // ── Crear ──────────────────────────────────────────────────────────────────
-
-  const handleCreate = async () => {
+  /** Valida el formulario y arma los componentes de Meta ({{1}}…, con ejemplos). Null si falta algo. */
+  const buildComponents = (): object[] | null => {
     if (!form.name.trim() || !form.bodyText.trim()) {
       notifications.show({ color: "orange", message: "El nombre y el cuerpo son obligatorios." });
-      return;
+      return null;
     }
     // Validar ejemplos de variables desconocidas
     const missing = unknownVars.filter(({ name }) => !form.customExamples[name]?.trim());
@@ -257,39 +315,48 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
         color: "orange",
         message: `Agrega ejemplos para: ${missing.map(v => `{{${v.name}}}`).join(", ")}`,
       });
-      return;
+      return null;
     }
+
+    const { converted: convertedBody, mapping: bMap } = convertNamedToPositional(form.bodyText);
+    const { converted: convertedHeader, mapping: hMap } = convertNamedToPositional(form.headerText);
+    const { converted: convertedFooter } = convertNamedToPositional(form.footerText);
+
+    const components: object[] = [];
+
+    // HEADER
+    if (convertedHeader.trim()) {
+      const headerComp: Record<string, unknown> = { type: "HEADER", format: "TEXT", text: convertedHeader.trim() };
+      if (hMap.length > 0) {
+        headerComp.example = {
+          header_text: hMap.map(({ name }) => VARIABLE_EXAMPLES[name] ?? form.customExamples[name]?.trim() ?? name),
+        };
+      }
+      components.push(headerComp);
+    }
+
+    // BODY
+    const bodyExamples = bMap.map(({ name }) =>
+      VARIABLE_EXAMPLES[name] ?? form.customExamples[name]?.trim() ?? name
+    );
+    const bodyComp: Record<string, unknown> = { type: "BODY", text: convertedBody.trim() };
+    if (bodyExamples.length > 0) bodyComp.example = { body_text: [bodyExamples] };
+    components.push(bodyComp);
+
+    // FOOTER
+    if (convertedFooter.trim()) components.push({ type: "FOOTER", text: convertedFooter.trim() });
+
+    return components;
+  };
+
+  // ── Crear ──────────────────────────────────────────────────────────────────
+
+  const handleCreate = async () => {
+    const components = buildComponents();
+    if (!components) return;
 
     setSaving(true);
     try {
-      const { converted: convertedBody, mapping: bMap } = convertNamedToPositional(form.bodyText);
-      const { converted: convertedHeader, mapping: hMap } = convertNamedToPositional(form.headerText);
-      const { converted: convertedFooter } = convertNamedToPositional(form.footerText);
-
-      const components: object[] = [];
-
-      // HEADER
-      if (convertedHeader.trim()) {
-        const headerComp: Record<string, unknown> = { type: "HEADER", format: "TEXT", text: convertedHeader.trim() };
-        if (hMap.length > 0) {
-          headerComp.example = {
-            header_text: hMap.map(({ name }) => VARIABLE_EXAMPLES[name] ?? form.customExamples[name]?.trim() ?? name),
-          };
-        }
-        components.push(headerComp);
-      }
-
-      // BODY
-      const bodyExamples = bMap.map(({ name }) =>
-        VARIABLE_EXAMPLES[name] ?? form.customExamples[name]?.trim() ?? name
-      );
-      const bodyComp: Record<string, unknown> = { type: "BODY", text: convertedBody.trim() };
-      if (bodyExamples.length > 0) bodyComp.example = { body_text: [bodyExamples] };
-      components.push(bodyComp);
-
-      // FOOTER
-      if (convertedFooter.trim()) components.push({ type: "FOOTER", text: convertedFooter.trim() });
-
       await createMetaTemplate(organizationId, {
         name: form.name.trim().toLowerCase().replace(/\s+/g, "_"),
         category: form.category,
@@ -302,7 +369,33 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
       setTemplates(updated || []);
       setSelectedKey(null);
     } catch (err: unknown) {
-      notifications.show({ color: "red", message: err instanceof Error ? err.message : "Error al crear plantilla" });
+      notifications.show({ color: "red", message: errorMessage(err, "Error al crear plantilla") });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // ── Editar ─────────────────────────────────────────────────────────────────
+
+  const handleUpdate = async () => {
+    if (!selectedTemplate) return;
+    const components = buildComponents();
+    if (!components) return;
+
+    setSaving(true);
+    try {
+      // Solo componentes: Meta no deja cambiar nombre, idioma ni categoría al editar.
+      await updateMetaTemplate(organizationId, selectedTemplate.id, { components });
+      notifications.show({
+        color: "green",
+        message: "Cambios enviados a Meta. La plantilla queda en revisión (hasta 24h) y no se puede usar mientras tanto.",
+        autoClose: 8000,
+      });
+      const updated = await syncMetaTemplates(organizationId);
+      setTemplates(updated || []);
+      setSelectedKey(null);
+    } catch (err: unknown) {
+      notifications.show({ color: "red", message: errorMessage(err, "Error al editar plantilla"), autoClose: 10000 });
     } finally {
       setSaving(false);
     }
@@ -319,7 +412,7 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
       setTemplates((prev) => prev.filter((t) => t.name !== selectedTemplate.name));
       setSelectedKey(null);
     } catch (err: unknown) {
-      notifications.show({ color: "red", message: err instanceof Error ? err.message : "Error al eliminar" });
+      notifications.show({ color: "red", message: errorMessage(err, "Error al eliminar") });
     } finally {
       setDeleting(false);
     }
@@ -328,14 +421,16 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
-    <Box style={{ display: "flex", minHeight: rem(420) }}>
+    <Box style={{ display: "flex", flexDirection: isMobile ? "column" : "row", minHeight: rem(420) }}>
 
-      {/* ── Sidebar izquierdo: lista ──────────────────────────────── */}
+      {/* ── Sidebar izquierdo: lista (arriba en móvil) ─────────────── */}
       <Box
         style={{
-          width: rem(192),
+          width: isMobile ? "100%" : rem(192),
           flexShrink: 0,
-          borderRight: "1px solid var(--mantine-color-gray-3)",
+          ...(isMobile
+            ? { borderBottom: "1px solid var(--mantine-color-gray-3)" }
+            : { borderRight: "1px solid var(--mantine-color-gray-3)" }),
           display: "flex",
           flexDirection: "column",
           background: "var(--mantine-color-gray-0)",
@@ -362,7 +457,7 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
         />
         <Divider />
 
-        <ScrollArea style={{ flex: 1 }}>
+        <ScrollArea style={{ flex: 1 }} mah={isMobile ? rem(220) : undefined}>
           {loading ? (
             <Group justify="center" py="lg"><Loader size="xs" /></Group>
           ) : templates.length === 0 ? (
@@ -427,8 +522,29 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
               );
             })()}
 
+            {/* Plantilla de un mensaje automático: se edita (y no se borra) desde su mensaje */}
+            {systemInfo && (
+              <Alert color="blue" icon={<IconInfoCircle size={14} />} p="sm">
+                <Stack gap="xs">
+                  <Text size="sm">
+                    Esta plantilla la usa un <strong>mensaje automático</strong> (confirmaciones, recordatorios…).
+                    Se edita desde <strong>{systemInfo.where}</strong>, para que los datos de cada cita
+                    sigan llegando en su lugar.
+                  </Text>
+                  {systemInfo.key && onEditSystemTemplate && (
+                    <Group>
+                      <Button size="xs" leftSection={<IconPencil size={14} />}
+                        onClick={() => onEditSystemTemplate(systemInfo.key as string)}>
+                        Editar este mensaje
+                      </Button>
+                    </Group>
+                  )}
+                </Stack>
+              </Alert>
+            )}
+
             {/* Hint de variables (solo al crear) */}
-            {isNew && (
+            {editable && (
               <Alert color="blue" icon={<IconInfoCircle size={14} />} p="sm">
                 <Text size="xs">
                   Usa <strong>{"{{nombre_variable}}"}</strong> para variables. Se convierten automáticamente al formato de Meta{" "}
@@ -474,7 +590,7 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
               placeholder="¡Oferta exclusiva para ti!"
               description="Opcional · máx. 60 caracteres"
               maxLength={60}
-              disabled={!isNew}
+              disabled={!editable}
               value={form.headerText}
               onChange={(e) => {
                 const headerText = e.currentTarget.value;
@@ -486,17 +602,17 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
             <Textarea
               label="Cuerpo del mensaje"
               placeholder={"Hola {{nombre_cliente}} 💖\n\nEste mes tenemos {{promocion}}.\n\nReserva aquí: {{url_reserva}}\n\n¡Te esperamos!"}
-              description={isNew ? "Obligatorio · usa {{nombre_variable}} para datos dinámicos" : undefined}
-              required={isNew}
+              description={editable ? "Obligatorio · usa {{nombre_variable}} para datos dinámicos" : undefined}
+              required={editable}
               minRows={5}
               autosize
-              disabled={!isNew}
+              disabled={!editable}
               value={form.bodyText}
               onChange={(e) => {
                 const bodyText = e.currentTarget.value;
                 setForm((f) => ({ ...f, bodyText }));
               }}
-              styles={isNew ? { input: { fontFamily: "'Courier New', monospace", fontSize: 13 } } : undefined}
+              styles={editable ? { input: { fontFamily: "'Courier New', monospace", fontSize: 13 } } : undefined}
             />
 
             {/* Pie de página */}
@@ -505,7 +621,7 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
               placeholder="Responde STOP para no recibir más mensajes"
               description="Opcional · máx. 60 caracteres"
               maxLength={60}
-              disabled={!isNew}
+              disabled={!editable}
               value={form.footerText}
               onChange={(e) => {
                 const footerText = e.currentTarget.value;
@@ -514,7 +630,7 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
             />
 
             {/* Tabla de conversión de variables (solo al crear, cuando hay variables) */}
-            {isNew && bodyMapping.length > 0 && (
+            {editable && bodyMapping.length > 0 && (
               <Box>
                 <Divider mb="xs" label="Conversión de variables" labelPosition="left" />
                 <Table striped withTableBorder withColumnBorders fz="xs">
@@ -543,7 +659,7 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
             )}
 
             {/* Ejemplos para variables desconocidas (las del diccionario son automáticas) */}
-            {isNew && unknownVars.length > 0 && (
+            {editable && unknownVars.length > 0 && (
               <Box>
                 <Divider mb="xs" label="Ejemplos para revisión de Meta" labelPosition="left" />
                 <Text size="xs" c="dimmed" mb="xs">
@@ -614,25 +730,33 @@ export default function MetaTemplatesPanel({ organizationId }: { organizationId:
             </Box>
 
             {/* Acciones */}
-            <Group justify="space-between" mt="xs">
-              {isNew ? (
+            {isNew ? (
+              <Group mt="xs">
                 <Button leftSection={<IconSend size={15} />} onClick={handleCreate} loading={saving}>
                   Enviar a revisión de Meta
                 </Button>
-              ) : (
-                <>
-                  <Text size="xs" c="dimmed" style={{ maxWidth: 280 }}>
-                    {selectedTemplate?.status === "APPROVED"
-                      ? "Las plantillas aprobadas no se pueden editar en Meta."
-                      : "Para editar, elimina la plantilla y créala de nuevo con los cambios."}
-                  </Text>
+              </Group>
+            ) : systemInfo ? null : (
+              <Stack gap="xs" mt="xs">
+                <Text size="xs" c="dimmed">
+                  {canEdit
+                    ? "Al guardar, Meta vuelve a revisar la plantilla (hasta 24h) y no se puede usar mientras tanto. " +
+                      "Una plantilla aprobada se puede editar 1 vez al día y hasta 10 veces al mes."
+                    : "Esta plantilla está en revisión: podrás editarla cuando Meta termine."}
+                </Text>
+                <Group justify="space-between">
+                  {canEdit ? (
+                    <Button leftSection={<IconDeviceFloppy size={15} />} onClick={handleUpdate} loading={saving}>
+                      Guardar cambios
+                    </Button>
+                  ) : <span />}
                   <Button color="red" variant="light" leftSection={<BiTrash size={15} />}
                     loading={deleting} onClick={handleDelete}>
                     Eliminar
                   </Button>
-                </>
-              )}
-            </Group>
+                </Group>
+              </Stack>
+            )}
 
           </Stack>
         )}

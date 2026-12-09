@@ -387,6 +387,24 @@ const META_DEFAULT_NAMES: Record<string, string> = {
   adminNewOrderAlert: "aviso_pedido_admin",
 };
 
+// Plantillas de Meta de los mensajes automáticos (nombre en Meta → dónde se editan).
+// El panel de campañas las lista junto a las de campaña, pero editarlas allí
+// desincronizaría el orden de variables guardado (metaTemplateDrafts) y los envíos
+// irían con datos cruzados: se editan en su mensaje. Las de clases viven en
+// Clases → Mensajes (mismos nombres que ClassWhatsappTemplates).
+const SYSTEM_META_TEMPLATES: Record<string, { key?: string; where: string }> = {
+  ...Object.fromEntries(
+    Object.entries(META_DEFAULT_NAMES)
+      .reverse() // la primera clave gana: confirmacion_cita → scheduleAppointment
+      .map(([key, name]) => [name, { key, where: "Mensajes de WhatsApp" }])
+  ),
+  ...Object.fromEntries(
+    ["clase_confirmada", "clase_pendiente", "clases_inscritas", "clase_cancelada", "recordatorio_clase"].map(
+      (name) => [name, { where: "Clases → Mensajes de WhatsApp" }]
+    )
+  ),
+};
+
 
 type TemplateType = keyof typeof templateInfo;
 const templateKeys = Object.keys(templateInfo) as TemplateType[];
@@ -395,7 +413,7 @@ const templateKeys = Object.keys(templateInfo) as TemplateType[];
 
 export default function WhatsappTemplateEditor() {
   // «Plantillas de Meta» es su propia pestaña de WhatsApp (?vista=plantillas-meta)
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const metaTemplatesView = searchParams.get("vista") === "plantillas-meta";
   const { organization } = useSelector((state: RootState) => state.organization);
   const isMobile = useMediaQuery("(max-width: 768px)");
@@ -922,7 +940,17 @@ export default function WhatsappTemplateEditor() {
 
           {metaTemplatesView && organization?._id ? (
             <div className="ag-card" style={{ padding: 20 }}>
-              <MetaTemplatesPanel organizationId={organization._id} />
+              <MetaTemplatesPanel
+                organizationId={organization._id}
+                systemTemplates={SYSTEM_META_TEMPLATES}
+                onEditSystemTemplate={(key) => {
+                  setSearchParams((p) => {
+                    p.delete("vista");
+                    return p;
+                  });
+                  handleSelectKey(key);
+                }}
+              />
             </div>
           ) : (
             <div
