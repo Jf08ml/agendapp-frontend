@@ -72,6 +72,7 @@ import GettingStarted, { GettingStartedToggle } from "./components/GettingStarte
 import { useGettingStartedPrefs } from "./components/useGettingStartedPrefs";
 import { gettingStartedSteps, isGettingStartedRelevant } from "./components/gettingStartedModel";
 import ImpactSurveyModal from "./components/ImpactSurveyModal";
+import RenewalPromoModal from "./components/RenewalPromoModal";
 import QuickPermissionsModal from "./components/QuickPermissionsModal";
 import { IconShieldCog, IconCalendarOff, IconPlus } from "@tabler/icons-react";
 
@@ -1419,6 +1420,9 @@ const ScheduleView: React.FC = () => {
 
       {/* Reporte de impacto + encuesta (modal una sola vez, auto-gateado en backend) */}
       <ImpactSurveyModal organizationId={organization?._id} />
+
+      {/* Promo "Asegura tu 2027" (solo dueño, auto-gateado en backend; pausa de 3 días) */}
+      <RenewalPromoModal organizationId={organization?._id} />
 
       {/* Móvil: «Nueva cita» flotante sobre la barra inferior (ag-fab) */}
       {isMobile && hasPermission("appointments:create") && (

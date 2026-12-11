@@ -130,6 +130,30 @@ export const getMyPlanInfo = async (): Promise<MyPlanInfo | null> => {
   }
 };
 
+// Pop-up "Asegura tu 2027" (backend: constants/renewalPromo.js). Lo decide el
+// servidor: solo el dueño, planes de pago que aún no pagaron anual/semestral.
+export interface RenewalPromo {
+  id: string;
+  planName: string;
+  currency: string;
+  monthly: number;
+  semiannual: number;
+  annual: number;
+  annualSavings: number;
+  semiannualSavings: number;
+  endsAt: string;
+  daysLeft: number;
+  snoozeDays: number;
+  whatsappPhone: string;
+  businessName: string;
+}
+
+export const getMyRenewalPromo = async (): Promise<RenewalPromo | null> => {
+  const response = await apiGeneral.get("/memberships/my-renewal-promo");
+  const data = response.data?.data;
+  return data?.show && data.promo ? (data.promo as RenewalPromo) : null;
+};
+
 // Obtener membresía activa de una organización
 export const getCurrentMembership = async (
   organizationId: string
