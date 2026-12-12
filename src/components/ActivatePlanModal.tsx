@@ -10,6 +10,8 @@ interface Plan {
   currency: string;
   billingCycle: string;
   paypalPlanId: string | null;
+  paddlePriceId?: string | null;
+  paddleOncePriceId?: string | null;
 }
 
 interface ActivatePlanModalProps {
@@ -36,6 +38,8 @@ export function ActivatePlanModal({ opened, onClose, plan, modalTitle = "Activar
       <PlanCheckout
         planId={plan._id}
         paypalPlanId={plan.paypalPlanId}
+        paddlePriceId={plan.paddlePriceId}
+        paddleOncePriceId={plan.paddleOncePriceId}
         planName={plan.displayName}
         price={plan.price}
         currency={plan.currency}

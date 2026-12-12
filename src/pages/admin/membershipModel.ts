@@ -74,3 +74,19 @@ export function statusNotice(
       return null;
   }
 }
+
+/**
+ * Texto de «Renovación»: automática solo si hay una suscripción vigente del
+ * proveedor (Paddle = tarjeta, PayPal); un pago único o manual es «Manual».
+ */
+export function renewalLabel(m: {
+  autoRenew?: boolean;
+  paymentProvider?: string | null;
+  paddleSubscriptionId?: string | null;
+}): string {
+  if (!m.autoRenew) return "Manual";
+  if (m.paymentProvider === "paddle" || (m.paddleSubscriptionId && m.paymentProvider !== "paypal")) {
+    return "Automática con tarjeta";
+  }
+  return "Automática con PayPal";
+}

@@ -33,6 +33,8 @@ export function PaymentMethodsModal({
   const resolvedPlanId = planId ?? (membership?.planId?._id as string | undefined);
   const resolvedBillingCycle = planBillingCycle ?? (membership?.planId as { billingCycle?: string } | null)?.billingCycle ?? "monthly";
   const resolvedPaypalPlanId = paypalPlanId ?? (membership?.planId as { paypalPlanId?: string | null } | null)?.paypalPlanId;
+  // Si el plan viene por props (otro plan), no mezclar los precios de Paddle del plan actual
+  const currentPlan = planId ? null : membership?.planId;
 
   return (
     <Modal
@@ -46,6 +48,8 @@ export function PaymentMethodsModal({
       <PlanCheckout
         planId={resolvedPlanId}
         paypalPlanId={resolvedPaypalPlanId}
+        paddlePriceId={currentPlan?.paddlePriceId}
+        paddleOncePriceId={currentPlan?.paddleOncePriceId}
         planName={plan}
         price={price}
         currency={currency}

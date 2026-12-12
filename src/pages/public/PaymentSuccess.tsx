@@ -6,19 +6,23 @@ import { Button, Loader } from "@mantine/core";
 import { IconBrandWhatsapp, IconCheck, IconClock } from "@tabler/icons-react";
 import { useNavigate } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { RootState } from "../../app/store";
+import { RootState, useAppDispatch } from "../../app/store";
 import { getCurrentMembership } from "../../services/membershipService";
+import { fetchOrganizationConfig } from "../../features/organization/sliceOrganization";
 
 // Configuración del polling
 const POLL_INTERVAL_MS = 4000; // cada 4 segundos
 const MAX_ATTEMPTS = 15; // 60 segundos máximo
 
-type PageStatus = "waiting" | "activated" | "timeout";
+// external: llegó sin sesión — p. ej. la ventana de pago que abrió la app
+// instalada (en iPhone es Safari, que no comparte la sesión de la app).
+type PageStatus = "waiting" | "activated" | "timeout" | "external";
 
 const SUPPORT_WHATSAPP = "573506674686";
 
 export default function PaymentSuccess() {
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
   const organizationId = useSelector((state: RootState) => state.auth.organizationId);
   const isAuthenticated = useSelector((state: RootState) => state.auth.isAuthenticated);
 
@@ -51,6 +55,9 @@ export default function PaymentSuccess() {
       if (membership?.status === "active") {
         stopPolling();
         setPageStatus("activated");
+        // El negocio en memoria aún dice past_due/suspendido: sin esto el aviso
+        // de vencido y los bloqueos de ProtectedRoute seguían hasta refrescar.
+        dispatch(fetchOrganizationConfig());
         return;
       }
       countAttempt();
@@ -64,7 +71,7 @@ export default function PaymentSuccess() {
     // a) Usuario no autenticado → timeout inmediato
     // b) Autenticado pero organizationId aún no hidratado (useAuthInitializer async) → esperar
     if (!organizationId) {
-      if (!isAuthenticated) setPageStatus("timeout");
+      if (!isAuthenticated) setPageStatus("external");
       return;
     }
     setPageStatus("waiting");
@@ -127,12 +134,26 @@ export default function PaymentSuccess() {
           </>
         )}
 
+        {pageStatus === "external" && (
+          <>
+            {icon("success", <IconCheck size={28} />)}
+            <h1 style={{ margin: 0, font: "600 22px/28px var(--mantine-font-family)" }}>Pago completado</h1>
+            <div className="ag-muted" style={{ fontSize: 14 }}>
+              Ya puedes cerrar esta ventana y volver a AgenditApp (la app o la pestaña donde iniciaste el pago). Tu plan se
+              activará solo en unos segundos; no vuelvas a pagar.
+            </div>
+            <Button fullWidth variant="default" component="a" href={supportUrl} target="_blank" rel="noopener noreferrer" leftSection={<IconBrandWhatsapp size={16} />}>
+              ¿No se activó? Escríbenos
+            </Button>
+          </>
+        )}
+
         {pageStatus === "timeout" && (
           <>
             {icon("warning", <IconClock size={28} />)}
             <h1 style={{ margin: 0, font: "600 22px/28px var(--mantine-font-family)" }}>Tu pago se está procesando</h1>
             <div className="ag-muted" style={{ fontSize: 14 }}>
-              La activación está tardando más de lo normal. Si pagaste con PayPal, tu plan se activará solo en unos minutos. También podemos activarlo
+              La activación está tardando más de lo normal. Si ya pagaste, tu plan se activará solo en unos minutos; no vuelvas a pagar. También podemos activarlo
               a mano si nos escribes.
             </div>
             <div className="ag-stack" style={{ gap: 8, width: "100%" }}>

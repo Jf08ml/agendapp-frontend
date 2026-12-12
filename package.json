@@ -28,6 +28,7 @@
     "@mantine/modals": "^7.13.4",
     "@mantine/notifications": "^7.13.4",
     "@marsidev/react-turnstile": "^1.4.2",
+    "@paddle/paddle-js": "^1.6.6",
     "@paypal/react-paypal-js": "^9.1.1",
     "@react-google-maps/api": "^2.20.3",
     "@reduxjs/toolkit": "^2.3.0",

@@ -1,6 +1,6 @@
 // Elegir plan de la plataforma (rediseño, RegistroPlataforma): una tarjeta por
 // plan con tipo de dominio, precio, ciclo y características. «Activar plan»
-// abre el modal de pago actual (PayPal).
+// abre el modal de pago (tarjeta con Paddle o PayPal).
 import { useCallback, useEffect, useState } from "react";
 import { Button, Skeleton } from "@mantine/core";
 import { IconBrandWhatsapp, IconCheck, IconInfoCircle } from "@tabler/icons-react";
@@ -27,6 +27,8 @@ interface PlanPublic {
   price?: number;
   currency?: string;
   paypalPlanId?: string | null;
+  paddlePriceId?: string | null;
+  paddleOncePriceId?: string | null;
 }
 
 export default function MembershipPlans() {
@@ -159,6 +161,8 @@ export default function MembershipPlans() {
                 currency: String(selectedPlan.currency ?? "USD"),
                 billingCycle: selectedPlan.billingCycle,
                 paypalPlanId: selectedPlan.paypalPlanId ?? null,
+                paddlePriceId: selectedPlan.paddlePriceId ?? null,
+                paddleOncePriceId: selectedPlan.paddleOncePriceId ?? null,
               }
             : null
         }

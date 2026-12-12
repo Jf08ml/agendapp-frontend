@@ -40,6 +40,7 @@ import ExchangePage from "../pages/public/ExchangePage";
 import IngresarPage from "../pages/public/IngresarPage";
 import RecoverAccessPage from "../pages/public/RecoverAccessPage";
 import PaymentSuccess from "../pages/public/PaymentSuccess";
+import PaddleCheckoutPage from "../pages/public/PaddleCheckoutPage";
 import SuperadminPlans from "../pages/superadmin/SuperadminPlans";
 import SuperadminAgents from "../pages/superadmin/SuperadminAgents";
 import SuperadminAnnouncements from "../pages/superadmin/SuperadminAnnouncements";
@@ -472,6 +473,15 @@ const generalRoutes = [
     MediaMetadata: {
       title: "Recuperar acceso",
       description: "Entra a tu panel con un código",
+    },
+  },
+  {
+    // Checkout de Paddle (app.agenditapp.com, dominio aprobado en Paddle)
+    path: "/pagar",
+    component: PaddleCheckoutPage,
+    MediaMetadata: {
+      title: "Pagar plan",
+      description: "Pago seguro de tu plan",
     },
   },
   {

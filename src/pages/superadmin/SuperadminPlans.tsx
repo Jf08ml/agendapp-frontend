@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // pages/superadmin/SuperadminPlans.tsx
 // Planes de la plataforma (rediseño, SuperadminPlanes): tabla con precio y
-// ciclo, dominio en texto, PayPal en mono o «Sin configurar», y edición en
+// ciclo, dominio en texto, Paddle y PayPal en mono o «Sin configurar», y edición en
 // panel lateral con General, Características y Límites.
 import { useEffect, useState } from "react";
 import { ActionIcon, Button, Drawer, Modal, NumberInput, Select, Skeleton, Switch, TextInput, Textarea } from "@mantine/core";
@@ -29,6 +29,8 @@ const EMPTY_PLAN: PlanInput = {
   characteristics: [],
   isActive: true,
   paypalPlanId: "",
+  paddlePriceId: "",
+  paddleOncePriceId: "",
   limits: {
     maxEmployees: null,
     maxServices: null,
@@ -117,6 +119,8 @@ export default function SuperadminPlans() {
       characteristics: [...plan.characteristics],
       isActive: plan.isActive,
       paypalPlanId: plan.paypalPlanId ?? "",
+      paddlePriceId: plan.paddlePriceId ?? "",
+      paddleOncePriceId: plan.paddleOncePriceId ?? "",
       limits: {
         maxEmployees: plan.limits.maxEmployees,
         maxServices: plan.limits.maxServices,
@@ -184,6 +188,8 @@ export default function SuperadminPlans() {
       const payload: PlanInput = {
         ...form,
         paypalPlanId: form.paypalPlanId?.trim() || null,
+        paddlePriceId: form.paddlePriceId?.trim() || null,
+        paddleOncePriceId: form.paddleOncePriceId?.trim() || null,
       };
       if (editingPlan) {
         await updatePlan(editingPlan._id, payload);
@@ -241,7 +247,7 @@ export default function SuperadminPlans() {
           <div>
             <h1 style={{ margin: 0, font: "600 24px/30px var(--mantine-font-family)", letterSpacing: "-0.015em" }}>Planes</h1>
             <div className="ag-muted" style={{ fontSize: 14, marginTop: 4 }}>
-              Lo que se vende: precio, límites y el plan de PayPal de cada uno.
+              Lo que se vende: precio, límites y los precios de Paddle y PayPal de cada uno.
             </div>
           </div>
           <div className="ag-row" style={{ gap: 8 }}>
@@ -258,17 +264,18 @@ export default function SuperadminPlans() {
           <IconInfoCircle size={20} />
           <div style={{ fontSize: 14 }}>
             El <b>Plan ID de PayPal</b> habilita el pago con suscripción automática. Lo encuentras en PayPal › Productos y planes › el plan; tiene el formato{" "}
-            <code style={mono}>P-XXXXX</code>.
+            <code style={mono}>P-XXXXX</code>. Los <b>precios de Paddle</b> (tarjeta) se crean en Paddle › Catálogo › el producto del plan: uno recurrente con el mismo ciclo del plan y otro de pago único; tienen el formato <code style={mono}>pri_XXXXX</code>.
           </div>
         </div>
 
         <div className="ag-card" style={{ overflowX: "auto" }}>
-          <table className="ag-table" style={{ minWidth: 860 }}>
+          <table className="ag-table" style={{ minWidth: 960 }}>
             <thead>
               <tr>
                 <th>Plan</th>
                 <th>Precio</th>
                 <th>Dominio</th>
+                <th>Paddle</th>
                 <th>PayPal</th>
                 <th>Estado</th>
                 <th aria-label="Acciones" />
@@ -278,14 +285,14 @@ export default function SuperadminPlans() {
               {loading && plans.length === 0 ? (
                 [0, 1, 2].map((i) => (
                   <tr key={i}>
-                    <td colSpan={6}>
+                    <td colSpan={7}>
                       <Skeleton height={18} />
                     </td>
                   </tr>
                 ))
               ) : plans.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="ag-muted" style={{ textAlign: "center", padding: "32px 16px" }}>
+                  <td colSpan={7} className="ag-muted" style={{ textAlign: "center", padding: "32px 16px" }}>
                     Aún no hay planes. Crea el primero con «Nuevo plan».
                   </td>
                 </tr>
@@ -303,6 +310,12 @@ export default function SuperadminPlans() {
                       <div className="ag-subtle">{billingLabel(p.billingCycle)}</div>
                     </td>
                     <td>{p.domainType === "custom_domain" ? "Dominio propio" : "Subdominio"}</td>
+                    <td>{p.paddlePriceId || p.paddleOncePriceId ? (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+                        {p.paddlePriceId && <span style={mono} title="Recurrente">↻ {p.paddlePriceId}</span>}
+                        {p.paddleOncePriceId && <span style={mono} title="Pago único">1× {p.paddleOncePriceId}</span>}
+                      </div>
+                    ) : <span className="ag-badge ag-badge--warning">Sin configurar</span>}</td>
                     <td>{p.paypalPlanId ? <span style={mono}>{p.paypalPlanId}</span> : <span className="ag-badge ag-badge--warning">Sin configurar</span>}</td>
                     <td>{p.isActive ? <span className="ag-badge ag-badge--success">Activo</span> : <span className="ag-badge">Inactivo</span>}</td>
                     <td>
@@ -421,6 +434,22 @@ export default function SuperadminPlans() {
               description="Necesario para el pago automático."
               value={form.paypalPlanId ?? ""}
               onChange={(e) => setField("paypalPlanId", e.target.value)}
+              styles={{ input: mono }}
+            />
+            <TextInput
+              label="Precio de Paddle — renovación automática"
+              placeholder="pri_01h..."
+              description="Precio recurrente con el mismo ciclo del plan. Habilita «Suscribirme con tarjeta»."
+              value={form.paddlePriceId ?? ""}
+              onChange={(e) => setField("paddlePriceId", e.target.value)}
+              styles={{ input: mono }}
+            />
+            <TextInput
+              label="Precio de Paddle — pago único"
+              placeholder="pri_01h..."
+              description="Precio sin recurrencia (un periodo). Habilita «Pagar con tarjeta»."
+              value={form.paddleOncePriceId ?? ""}
+              onChange={(e) => setField("paddleOncePriceId", e.target.value)}
               styles={{ input: mono }}
             />
             <Textarea

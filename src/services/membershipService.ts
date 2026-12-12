@@ -36,6 +36,9 @@ export interface Plan {
   description: string;
   isActive: boolean;
   paypalPlanId: string | null;
+  /** Paddle: precio recurrente (renovación automática) y de pago único (pri_...) */
+  paddlePriceId?: string | null;
+  paddleOncePriceId?: string | null;
   payment?: {
     provider: string;
     productId: string | null;
@@ -71,6 +74,10 @@ export interface Membership {
   lastPaymentAmount: number;
   nextPaymentDue: string;
   autoRenew: boolean;
+  paymentProvider?: "paypal" | "paddle" | "manual" | null;
+  paymentMode?: "once" | "subscription" | null;
+  paddleCustomerId?: string | null;
+  paddleSubscriptionId?: string | null;
   adminNotes: string;
   suspendedAt: string | null;
   suspensionReason: string;
@@ -369,6 +376,8 @@ export type PlanInput = {
   characteristics: string[];
   isActive: boolean;
   paypalPlanId?: string | null;
+  paddlePriceId?: string | null;
+  paddleOncePriceId?: string | null;
   limits: {
     maxEmployees: number | null;
     maxServices: number | null;

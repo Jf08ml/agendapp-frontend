@@ -5,7 +5,7 @@
 // Periodo de gracia con fecha de corte y «Quedan 2 de 3 días».
 import { useEffect, useState } from "react";
 import { Box, Button, Collapse, Progress, Skeleton } from "@mantine/core";
-import { IconCheck, IconInfoCircle, IconSparkles, IconX } from "@tabler/icons-react";
+import { IconCheck, IconCreditCard, IconInfoCircle, IconSparkles, IconX } from "@tabler/icons-react";
 import { useSelector } from "react-redux";
 import { RootState } from "../../app/store";
 import { getCurrentMembership, getMyPlanInfo, Membership, MyPlanInfo } from "../../services/membershipService";
@@ -14,7 +14,8 @@ import { ActivatePlanModal } from "../../components/ActivatePlanModal";
 import { apiPlansPublic } from "../../services/axiosConfig";
 import { billingShort } from "../../utils/billingCycle";
 import WhatsappQuotaUsage from "../../components/WhatsappQuotaUsage";
-import { STATUS_LABELS, daysUntil, graceInfo, statusNotice } from "./membershipModel";
+import { STATUS_LABELS, daysUntil, graceInfo, renewalLabel, statusNotice } from "./membershipModel";
+import { getPaddlePortal } from "../../services/paddleService";
 
 interface PublicPlan {
   _id: string;
@@ -26,6 +27,8 @@ interface PublicPlan {
   characteristics: string[];
   slug: string;
   paypalPlanId: string | null;
+  paddlePriceId?: string | null;
+  paddleOncePriceId?: string | null;
 }
 
 const FEATURES: [string, string][] = [
@@ -49,6 +52,28 @@ export default function MyMembership() {
   const [membership, setMembership] = useState<Membership | null>(null);
   const [loading, setLoading] = useState(true);
   const [paymentModalOpened, setPaymentModalOpened] = useState(false);
+  const [portalLoading, setPortalLoading] = useState(false);
+  const [portalError, setPortalError] = useState<string | null>(null);
+
+  // El enlace del portal de Paddle caduca en horas: se pide al hacer clic.
+  // Se abre la pestaña antes del await para que el navegador no la bloquee.
+  const openPaddlePortal = async () => {
+    setPortalError(null);
+    setPortalLoading(true);
+    const tab = window.open("", "_blank");
+    try {
+      const links = await getPaddlePortal();
+      const url = links.overviewUrl;
+      if (!url) throw new Error("No se pudo abrir el portal de pagos.");
+      if (tab) tab.location.href = url;
+      else window.location.assign(url);
+    } catch (err) {
+      tab?.close();
+      setPortalError(err instanceof Error ? err.message : "No se pudo abrir el portal de pagos.");
+    } finally {
+      setPortalLoading(false);
+    }
+  };
   const [publicPlans, setPublicPlans] = useState<PublicPlan[]>([]);
   const [plansError, setPlansError] = useState(false);
   const [activatePlan, setActivatePlan] = useState<PublicPlan | null>(null);
@@ -240,8 +265,17 @@ export default function MyMembership() {
                 </>
               )}
               <dt>Renovación</dt>
-              <dd>{(membership as any).autoRenew ? "Automática con PayPal" : "Manual"}</dd>
+              <dd>{renewalLabel(membership)}</dd>
             </dl>
+          )}
+
+          {membership.paddleCustomerId && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
+              <Button variant="default" leftSection={<IconCreditCard size={16} />} loading={portalLoading} onClick={openPaddlePortal}>
+                {membership.autoRenew && membership.paddleSubscriptionId ? "Gestionar tarjeta y suscripción" : "Ver facturas y pagos"}
+              </Button>
+              {portalError && <div className="ag-subtle" style={{ color: "var(--mantine-color-red-6)", fontSize: 13 }}>{portalError}</div>}
+            </div>
           )}
 
           {isActive && !notice && canRenewCurrent && (
