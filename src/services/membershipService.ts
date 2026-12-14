@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // services/membershipService.ts
 import { apiGeneral } from "./axiosConfig";
+import { handleAxiosError } from "../utils/handleAxiosError";
 
 export interface Plan {
   _id: string;
@@ -153,7 +154,40 @@ export interface RenewalPromo {
   snoozeDays: number;
   whatsappPhone: string;
   businessName: string;
+  /** Hasta cuándo quedaría pagado con cada opción (ISO) */
+  annualUntil: string;
+  semiannualUntil: string;
+  /** Tiene renovación automática en PayPal: al pagar la promo se cancela */
+  hasPaypalSubscription: boolean;
 }
+
+export type RenewalPromoOption = "annual" | "semiannual";
+
+export interface RenewalPromoPayment {
+  /** true = PayPal aún lo revisa; los meses se suman cuando llegue su aviso */
+  pending: boolean;
+  currentPeriodEnd?: string;
+  subscriptionStatus?: "pending" | "cancelled" | null;
+}
+
+/** Crea la orden de PayPal de la promo (el precio lo pone el servidor). */
+export const createRenewalPromoOrder = async (option: RenewalPromoOption): Promise<string> => {
+  try {
+    const response = await apiGeneral.post("/payments/paypal/renewal-promo/order", { option });
+    return response.data.data.orderId as string;
+  } catch (error) {
+    throw handleAxiosError(error, "No se pudo iniciar el pago. Intenta de nuevo.");
+  }
+};
+
+export const captureRenewalPromoOrder = async (orderId: string): Promise<RenewalPromoPayment> => {
+  try {
+    const response = await apiGeneral.post("/payments/paypal/renewal-promo/capture", { orderId });
+    return response.data.data as RenewalPromoPayment;
+  } catch (error) {
+    throw handleAxiosError(error, "No pudimos completar el pago. Revisa en PayPal si se cobró antes de intentar de nuevo.");
+  }
+};
 
 export const getMyRenewalPromo = async (): Promise<RenewalPromo | null> => {
   const response = await apiGeneral.get("/memberships/my-renewal-promo");
