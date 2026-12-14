@@ -5,12 +5,13 @@
 // Periodo de gracia con fecha de corte y «Quedan 2 de 3 días».
 import { useEffect, useState } from "react";
 import { Box, Button, Collapse, Progress, Skeleton } from "@mantine/core";
-import { IconCheck, IconCreditCard, IconInfoCircle, IconSparkles, IconX } from "@tabler/icons-react";
+import { IconCalendarStar, IconCheck, IconCreditCard, IconInfoCircle, IconSparkles, IconX } from "@tabler/icons-react";
 import { useSelector } from "react-redux";
 import { RootState } from "../../app/store";
-import { getCurrentMembership, getMyPlanInfo, Membership, MyPlanInfo } from "../../services/membershipService";
+import { getCurrentMembership, getMyPlanInfo, getMyRenewalPromo, Membership, MyPlanInfo, RenewalPromo } from "../../services/membershipService";
 import { PaymentMethodsModal } from "../../components/PaymentMethodsModal";
 import { ActivatePlanModal } from "../../components/ActivatePlanModal";
+import RenewalPromoDialog from "../../components/RenewalPromoDialog";
 import { apiPlansPublic } from "../../services/axiosConfig";
 import { billingShort } from "../../utils/billingCycle";
 import WhatsappQuotaUsage from "../../components/WhatsappQuotaUsage";
@@ -79,6 +80,9 @@ export default function MyMembership() {
   const [activatePlan, setActivatePlan] = useState<PublicPlan | null>(null);
   const [planInfo, setPlanInfo] = useState<MyPlanInfo | null>(null);
   const [showDetails, setShowDetails] = useState(false);
+  // Promo anual/semestral: el backend decide si aplica; aquí no cuenta la pausa del pop-up
+  const [promo, setPromo] = useState<RenewalPromo | null>(null);
+  const [promoOpened, setPromoOpened] = useState(false);
 
   const organization = useSelector((state: RootState) => state.organization.organization);
 
@@ -90,7 +94,12 @@ export default function MyMembership() {
     if (!organization?._id) return;
     setLoading(true);
     try {
-      const [membershipData, planInfoData] = await Promise.all([getCurrentMembership(organization._id), getMyPlanInfo()]);
+      const [membershipData, planInfoData, promoData] = await Promise.all([
+        getCurrentMembership(organization._id),
+        getMyPlanInfo(),
+        getMyRenewalPromo().catch(() => null),
+      ]);
+      setPromo(promoData);
       setMembership(membershipData);
       setPlanInfo(planInfoData);
     } catch (error) {
@@ -221,6 +230,23 @@ export default function MyMembership() {
           </div>
         )}
 
+        {/* Promo vigente: también para quien cerró el pop-up de la agenda */}
+        {promo && (
+          <section className="ag-card" style={{ padding: 20, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 16, borderColor: "var(--mantine-color-grape-5)" }}>
+            <IconCalendarStar size={28} color="var(--mantine-color-grape-6)" style={{ flex: "none" }} />
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <h2 className="ag-h" style={{ margin: 0 }}>Asegura tu 2027 pagando menos</h2>
+              <div className="ag-muted" style={{ fontSize: 14 }}>
+                Anual por {money(promo.annual, promo.currency)} (ahorras {money(promo.annualSavings, promo.currency)}) o semestral por{" "}
+                {money(promo.semiannual, promo.currency)}. {promo.daysLeft === 1 ? "Último día." : `Quedan ${promo.daysLeft} días.`}
+              </div>
+            </div>
+            <Button color="grape" onClick={() => setPromoOpened(true)}>
+              Ver promo y pagar
+            </Button>
+          </section>
+        )}
+
         {/* Tu plan */}
         <section className="ag-card" style={{ padding: 20, display: "flex", flexDirection: "column", gap: 16 }}>
           <div className="ag-row" style={{ justifyContent: "space-between", alignItems: "flex-start", gap: 12 }}>
@@ -341,6 +367,17 @@ export default function MyMembership() {
         {isActive && plansSection}
       </div>
 
+      {promo && promoOpened && (
+        <RenewalPromoDialog
+          promo={promo}
+          opened
+          onClose={(paid) => {
+            setPromoOpened(false);
+            // Al cerrar y no antes: recargar desmonta la página y con ella la confirmación
+            if (paid) loadMembership();
+          }}
+        />
+      )}
       <PaymentMethodsModal opened={paymentModalOpened} onClose={() => setPaymentModalOpened(false)} membership={membership} />
       <ActivatePlanModal opened={!!activatePlan} onClose={() => setActivatePlan(null)} plan={activatePlan} modalTitle={isActive ? "Cambiar de plan" : "Activar mi plan"} />
     </Box>
