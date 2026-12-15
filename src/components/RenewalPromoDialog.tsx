@@ -7,7 +7,7 @@
 // quién la ve lo decide el backend (constants/renewalPromo.js).
 
 import { useRef, useState } from "react";
-import { Modal, Stack, Group, Text, Title, Paper, Button, Badge, ThemeIcon, SimpleGrid, Alert, Loader, Center } from "@mantine/core";
+import { Modal, Stack, Group, Text, Title, Paper, Button, Badge, ThemeIcon, SimpleGrid, Alert, Loader, Center, Anchor } from "@mantine/core";
 import { IconArrowLeft, IconBrandWhatsapp, IconCalendarStar, IconCheck, IconClock, IconGift, IconInfoCircle } from "@tabler/icons-react";
 import { PayPalScriptProvider, PayPalButtons, FUNDING } from "@paypal/react-paypal-js";
 import {
@@ -96,6 +96,30 @@ export default function RenewalPromoDialog({ promo, opened, onClose, dismissLabe
     close();
   };
 
+  // Soporte: el mismo número de la promo, con lo necesario para ayudar sin preguntar.
+  // "asegurar mi 2027" hace que lo atienda una persona y no el agente IA (isRenewalPromoMessage).
+  const supportHref = () => {
+    const lines = [
+      `Hola, soy de ${promo.businessName}. Tengo un problema con el pago de la promo para asegurar mi 2027` +
+        (option ? ` (Plan ${promo.planName} ${OPTION_LABEL[option]}).` : "."),
+    ];
+    if (error) lines.push(`Me sale: «${error}»`);
+    if (result?.pending) lines.push("Pagué pero aún no se refleja.");
+    return `https://wa.me/${promo.whatsappPhone}?text=${encodeURIComponent(lines.join(" "))}`;
+  };
+
+  const supportLink = (
+    <Group gap={6} justify="center" wrap="nowrap">
+      <IconBrandWhatsapp size={16} color="var(--mantine-color-green-6)" style={{ flexShrink: 0 }} />
+      <Text size="sm" c="dimmed" ta="center">
+        ¿Problemas con el pago?{" "}
+        <Anchor href={supportHref()} target="_blank" rel="noopener noreferrer" size="sm" fw={600}>
+          Escríbenos
+        </Anchor>
+      </Text>
+    </Group>
+  );
+
   // Sin PayPal configurado los botones van directo a WhatsApp, como antes
   const want = (o: RenewalPromoOption) => (PAYPAL_CLIENT_ID ? choose(o) : writeWhatsapp(o));
 
@@ -142,6 +166,7 @@ export default function RenewalPromoDialog({ promo, opened, onClose, dismissLabe
             </Text>
           )}
           <Button fullWidth onClick={close}>{doneLabel}</Button>
+          {result.pending && supportLink}
         </Stack>
       ) : option ? (
         <Stack gap="md">
@@ -194,6 +219,7 @@ export default function RenewalPromoDialog({ promo, opened, onClose, dismissLabe
           >
             Pagar por transferencia (WhatsApp)
           </Button>
+          {supportLink}
         </Stack>
       ) : (
       <Stack gap="md">
