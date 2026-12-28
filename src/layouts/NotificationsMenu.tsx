@@ -31,6 +31,7 @@ import {
 } from "@tabler/icons-react";
 import NotificationToggle from "./NotificationToggle";
 import EmployeeReminderPreference from "./EmployeeReminderPreference";
+import AdminReminderPreference from "./AdminReminderPreference";
 import { cleanTitle, filterNotifications, relativeTime, type NotifFilter } from "./notificationsModel";
 
 type NotificationsMenuProps = {
@@ -343,7 +344,7 @@ export default function NotificationsMenu({ target, showBadgeOnTarget = true, dr
       ) : (
         <>
           <NotificationToggle userId={auth.userId ?? ""} />
-          {auth.role !== "admin" && <EmployeeReminderPreference />}
+          {auth.role === "admin" ? <AdminReminderPreference /> : <EmployeeReminderPreference />}
         </>
       )}
     </div>

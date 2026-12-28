@@ -58,12 +58,13 @@ registerRoute(
 // Manejo de eventos push para notificaciones
 self.addEventListener("push", (event) => {
   const data = event.data.json();
-  const { title, message, icon } = data; 
+  const { title, message, icon, url } = data;
 
   event.waitUntil(
     self.registration.showNotification(title, {
       body: message,
       icon: icon || "/logo_default.png",
+      data: { url },
     })
   );
 
@@ -82,7 +83,7 @@ self.addEventListener("push", (event) => {
 // Manejo de clic en las notificaciones
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  event.waitUntil(clients.openWindow("/"));
+  event.waitUntil(clients.openWindow(event.notification.data?.url || "/"));
 });
 
 // Comunicación con el cliente

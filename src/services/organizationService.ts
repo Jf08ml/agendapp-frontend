@@ -40,6 +40,12 @@ export interface Branding {
   fontFamily?: BrandingFont;
 }
 
+// Aviso de próximas citas al administrador (push + campana), apagado por defecto
+export interface AdminReminderPreferences {
+  enabled: boolean;
+  hoursBefore: 1 | 2 | 24;
+}
+
 export interface ReminderSettings {
   enabled?: boolean;
   hoursBefore?: number;
@@ -260,6 +266,7 @@ export interface Organization {
     tiktokPixelId?: string;
   };
   reminderSettings?: ReminderSettings;
+  adminReminderPreferences?: AdminReminderPreferences;
   autoMarkAttended?: boolean;
   autoRegisterServiceOnAttendance?: boolean;
   cancellationPolicy?: CancellationPolicy;
