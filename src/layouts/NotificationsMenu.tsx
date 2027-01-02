@@ -117,6 +117,10 @@ export default function NotificationsMenu({ target, showBadgeOnTarget = true, dr
   };
 
   const handleNotificationClick = async (notification: Notification) => {
+    // Enlace externo (p. ej. pagar el saldo en Meta): se abre antes de cualquier
+    // await para que el navegador no lo bloquee como ventana emergente.
+    const isExternal = /^https:\/\//.test(notification.frontendRoute || "");
+    if (isExternal) window.open(notification.frontendRoute, "_blank", "noopener,noreferrer");
     try {
       if (notification.status === "unread") {
         await markAsRead(notification._id);
@@ -124,7 +128,7 @@ export default function NotificationsMenu({ target, showBadgeOnTarget = true, dr
       }
       if (notification.frontendRoute) {
         close();
-        navigate(notification.frontendRoute);
+        if (!isExternal) navigate(notification.frontendRoute);
       }
     } catch (error) {
       console.error("Error al marcar notificación como leída:", error);
